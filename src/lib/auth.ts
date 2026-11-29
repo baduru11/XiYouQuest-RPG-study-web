@@ -17,6 +17,7 @@
 
 import { betterAuth } from "better-auth";
 import { jwt, genericOAuth } from "better-auth/plugins";
+import { withRegisteredCallbackPath } from "@/lib/sso-callback-path";
 import { APIError } from "better-auth/api";
 import { createClient } from "@supabase/supabase-js";
 import { Pool } from "pg";
@@ -129,7 +130,9 @@ function isAllowedEmail(email: string): boolean {
 
 // HKUST OIDC (Entra ID, staff tenant — students authenticate there too once
 // ITSO assigns them). providerId "hkust" MUST match the redirect URI
-// registered on the Entra app: {origin}/api/auth/oauth2/callback/hkust.
+// registered on the Entra app: {origin}/api/auth/oauth2/callback/hkust
+// (held by lib/sso-callback-path.ts since better-auth 1.7 moved genericOAuth
+// to /callback/:id).
 // The slot is dormant until all three env vars exist, so builds and dev
 // without credentials keep working.
 // HKUST uses the MULTI-TENANT `/organizations/` endpoint (ITSO direction,
@@ -315,6 +318,10 @@ export const auth = betterAuth({
       // UUIDs keep `profiles.id uuid` and all `auth.uid() = user_id` RLS
       // policies valid — auth.uid() casts the JWT `sub` to uuid.
       generateId: () => crypto.randomUUID(),
+      // better-auth 1.7 checks the auth tables against the database on first
+      // use and refuses every request on a mismatch. Kept on in every deployed
+      // environment; unit tests run without a database.
+      validateSchema: !process.env.VITEST,
     },
   },
 
@@ -350,7 +357,14 @@ export const auth = betterAuth({
       },
     }),
     ...(hkustProviders.length
-      ? [genericOAuth({ config: hkustProviders })]
+      ? [
+          // better-auth 1.7 serves genericOAuth on /callback/:id; this keeps the
+          // registered /oauth2/callback/hkust (lib/sso-callback-path.ts).
+          withRegisteredCallbackPath(
+            genericOAuth({ config: hkustProviders }),
+            hkustProviders.map((p) => p.providerId),
+          ),
+        ]
       : []),
   ],
 

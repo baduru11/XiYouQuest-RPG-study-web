@@ -6,6 +6,12 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// better-auth 1.7 stores OAuth state and checks sign-in on the database.
+vi.mock("pg", async () => (await import("@/test/pglite-auth-pool")).pgModule());
+
+// Each auth load boots an in-memory database; allow for a busy test runner.
+vi.setConfig({ testTimeout: 30_000 });
+
 const BASE = "http://localhost:3000";
 
 async function loadAuth(flag: string | undefined) {

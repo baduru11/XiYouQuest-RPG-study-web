@@ -1,4 +1,4 @@
-import { z } from "npm:zod@3.25.76";
+import { z } from "npm:zod@4.6.7";
 import { corsHeaders, corsResponse, errorResponse } from "../_shared/cors.ts";
 import { verifyUser } from "../_shared/verify-jwt.ts";
 import { enforceRateLimit } from "../_shared/rate-limit.ts";

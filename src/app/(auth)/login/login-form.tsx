@@ -29,8 +29,8 @@ export function LoginForm({ scanSignIn = false }: LoginFormProps) {
     setLoading(true);
     setError(null);
     try {
-      const { error: signInError } = await authClient.signIn.oauth2({
-        providerId: HKUST_PROVIDER_ID,
+      const { error: signInError } = await authClient.signIn.social({
+        provider: HKUST_PROVIDER_ID,
         callbackURL: "/dashboard",
       });
       if (signInError) {
