@@ -79,19 +79,40 @@ export function isCrossSiteSensitiveRead(request: NextRequest): boolean {
  * will carry no nonce and this policy will block them in production; such a
  * page must opt into dynamic rendering.
  */
+/**
+ * The one Supabase origin this deployment talks to, so img-src and
+ * connect-src name it exactly instead of `https:` / `*.supabase.co` (ITSO
+ * scan: scheme-URI and wildcard-domain CSP findings). Falls back to the
+ * wildcard only if the env var is missing or malformed, so a misconfigured
+ * deploy degrades to the old policy rather than breaking every page.
+ */
+function supabaseOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 function buildCsp(nonce: string): string {
   const scriptSrc =
     process.env.NODE_ENV === "production"
       ? `'self' 'nonce-${nonce}' 'strict-dynamic'`
       : "'self' 'unsafe-inline' 'unsafe-eval'";
+  const origin = supabaseOrigin();
+  const https = origin ?? "https://*.supabase.co";
+  const wss = origin ? origin.replace(/^https:/, "wss:") : "wss://*.supabase.co";
   return [
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https:",
+    `img-src 'self' data: blob: ${https}`,
     "media-src 'self' blob:",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-    "font-src 'self' data:",
+    `connect-src 'self' ${https} ${wss}`,
+    "font-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

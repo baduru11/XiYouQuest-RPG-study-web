@@ -37,6 +37,41 @@ async function withNodeEnv<T>(value: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+describe("src/proxy.ts: CSP source lists name the exact Supabase origin", () => {
+  function directive(csp: string, name: string): string {
+    return csp.split(";").map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) ?? "";
+  }
+
+  it("uses the deployment's Supabase origin, with no scheme or wildcard sources", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abcdefgh.supabase.co/");
+    getSessionMock.mockResolvedValueOnce({ user: { id: "u1" } });
+    try {
+      const response = await withNodeEnv("production", () => proxy(authedRequest()));
+      const csp = response.headers.get("Content-Security-Policy") ?? "";
+      expect(directive(csp, "img-src")).toBe("img-src 'self' data: blob: https://abcdefgh.supabase.co");
+      expect(directive(csp, "connect-src")).toBe(
+        "connect-src 'self' https://abcdefgh.supabase.co wss://abcdefgh.supabase.co",
+      );
+      expect(directive(csp, "font-src")).toBe("font-src 'self'");
+      expect(csp).not.toMatch(/\*|https:(?!\/\/)/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("falls back to the Supabase wildcard when the URL env var is missing", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    getSessionMock.mockResolvedValueOnce({ user: { id: "u1" } });
+    try {
+      const response = await withNodeEnv("production", () => proxy(authedRequest()));
+      const csp = response.headers.get("Content-Security-Policy") ?? "";
+      expect(directive(csp, "connect-src")).toBe("connect-src 'self' https://*.supabase.co wss://*.supabase.co");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("src/proxy.ts: Content-Security-Policy (production)", () => {
   it("stamps a per-request nonce into script-src", async () => {
     await withNodeEnv("production", async () => {
